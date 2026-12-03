@@ -47,7 +47,7 @@
 
     <ItemGroup>
 <PackageReference Include="Soenneker.TimeZones.Data" Version="11.0.214" PrivateAssets="analyzers;build" />
-<PackageReference Include="Soenneker.Utils.File" Version="11.0.2367" />
-        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.347" />
+<PackageReference Include="Soenneker.Utils.File" Version="11.0.2368" />
+        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.348" />
     </ItemGroup>
 </Project>
