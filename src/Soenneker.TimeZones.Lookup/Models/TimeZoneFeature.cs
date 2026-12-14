@@ -1,5 +1,6 @@
-using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Soenneker.TimeZones.Lookup.Models;
 
-internal sealed record TimeZoneFeature(string Tzid, IReadOnlyList<IReadOnlyList<IReadOnlyList<Coordinate>>> MultiPolygon, BoundingBox BoundingBox);
+[JsonConverter(typeof(TimeZoneFeatureConverter))]
+internal sealed record TimeZoneFeature(string Tzid, TimeZoneRing[][] MultiPolygon, BoundingBox BoundingBox);

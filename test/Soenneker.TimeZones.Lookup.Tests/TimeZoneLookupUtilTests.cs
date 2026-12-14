@@ -89,6 +89,25 @@ public sealed class TimeZoneLookupUtilTests : HostedUnitTest
         await action.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
 
+    [Test]
+    public async ValueTask Reordered_fields_preserve_boundaries_and_feature_priority(CancellationToken cancellationToken)
+    {
+        const string geoJson = """
+            {"features":[
+              {"properties":{}},
+              {"geometry":{"coordinates":[[[175,85,0],[180,85],[180,90],[175,90]]],"type":"Polygon"},
+               "properties":{"tzid":"First"}},
+              {"properties":{"tzid":"Second"},"geometry":{"type":"Polygon","coordinates":[[[174,84],[180,84],[180,90],[174,90]]]}}
+            ],"type":"FeatureCollection"}
+            """;
+        var util = new TimeZoneLookupUtil(_geoJsonLoader, _ => ValueTask.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(geoJson))));
+
+        (await util.GetTimeZoneId(90, 180, cancellationToken)).Should().Be("First");
+        (await util.GetTimeZoneId(87, 175, cancellationToken)).Should().Be("First");
+        (await util.GetTimeZoneId(85, 174, cancellationToken)).Should().Be("Second");
+        (await util.GetTimeZoneId(-90, -180, cancellationToken)).Should().BeNull();
+    }
+
     private static ValueTask<Stream> CreateGeoJsonStream(CancellationToken cancellationToken)
     {
         const string geoJson = """
