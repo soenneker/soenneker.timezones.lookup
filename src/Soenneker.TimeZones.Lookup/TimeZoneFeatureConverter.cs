@@ -75,7 +75,9 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
             bool isCoordinates = reader.ValueTextEquals("coordinates"u8);
             reader.Read();
             if (isType)
-                type = reader.GetString();
+                type = reader.TokenType != JsonTokenType.String ? reader.GetString() :
+                    reader.ValueTextEquals("Polygon"u8) ? "Polygon" :
+                    reader.ValueTextEquals("MultiPolygon"u8) ? "MultiPolygon" : null;
             else if (isCoordinates && type is "Polygon" or "MultiPolygon")
             {
                 polygons = ReadCoordinates(ref reader, type, ref bounds);
@@ -125,7 +127,8 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
     private static TimeZoneRing[] ReadPolygon(ref Utf8JsonReader reader, ref Coordinate[] points, ref BoundingBox bounds)
     {
         RequireArray(reader);
-        var rings = new List<TimeZoneRing>();
+        TimeZoneRing? first = null;
+        List<TimeZoneRing>? rings = null;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             RequireArray(reader);
@@ -159,11 +162,17 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
             {
                 var ring = new TimeZoneRing(points.AsSpan(0, count).ToArray());
                 bounds = bounds.Include(ring.Bounds);
-                rings.Add(ring);
+                if (first is null)
+                    first = ring;
+                else
+                    (rings ??= [first]).Add(ring);
             }
         }
 
-        return rings.ToArray();
+        if (rings is not null)
+            return rings.ToArray();
+
+        return first is null ? [] : [first];
     }
 
     private static void RequireArray(in Utf8JsonReader reader)
