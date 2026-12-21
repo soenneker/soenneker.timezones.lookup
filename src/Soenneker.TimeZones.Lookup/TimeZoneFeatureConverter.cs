@@ -112,10 +112,17 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
                 return [ReadPolygon(ref reader, ref buffer, ref bounds)];
 
             RequireArray(reader);
-            var polygons = new List<TimeZoneRing[]>();
-            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-                polygons.Add(ReadPolygon(ref reader, ref buffer, ref bounds));
+            if (!reader.Read() || reader.TokenType == JsonTokenType.EndArray)
+                return [];
+            TimeZoneRing[] first = ReadPolygon(ref reader, ref buffer, ref bounds);
+            if (!reader.Read() || reader.TokenType == JsonTokenType.EndArray)
+                return [first];
 
+            var polygons = new List<TimeZoneRing[]> { first };
+            do
+            {
+                polygons.Add(ReadPolygon(ref reader, ref buffer, ref bounds));
+            } while (reader.Read() && reader.TokenType != JsonTokenType.EndArray);
             return polygons.ToArray();
         }
         finally

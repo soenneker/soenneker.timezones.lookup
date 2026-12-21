@@ -15,11 +15,12 @@ internal sealed class TimeZoneRing
     internal TimeZoneRing(Coordinate[] points)
     {
         _points = points;
-        _blocks = new BoundingBox[(points.Length - 1) / _blockSize + 1];
+        int blockCount = (points.Length - 1) / _blockSize + 1;
+        _blocks = blockCount == 1 ? [] : new BoundingBox[blockCount];
         _groups = _blocks.Length <= _blockSize ? [] : new BoundingBox[(_blocks.Length - 1) / _blockSize + 1];
         BoundingBox bounds = BoundingBox.Empty;
         Coordinate previous = points[^1];
-        for (int block = 0; block < _blocks.Length; block++)
+        for (int block = 0; block < blockCount; block++)
         {
             // A block owns each edge ending in it, including the closing edge in block zero.
             var box = new BoundingBox(previous.Latitude, previous.Latitude, previous.Longitude, previous.Longitude);
@@ -29,7 +30,8 @@ internal sealed class TimeZoneRing
                 previous = points[i];
                 box = box.Include(new BoundingBox(previous.Latitude, previous.Latitude, previous.Longitude, previous.Longitude));
             }
-            _blocks[block] = box;
+            if (blockCount > 1)
+                _blocks[block] = box;
             bounds = bounds.Include(box);
             if (_groups.Length != 0)
             {
@@ -47,6 +49,8 @@ internal sealed class TimeZoneRing
             return false;
 
         var inside = false;
+        if (_blocks.Length == 0)
+            return Scan(0, _points.Length, latitude, longitude, ref inside) || inside;
         for (int block = 0; block < _blocks.Length; block++)
         {
             if (_groups.Length != 0 && block % _blockSize == 0)
@@ -66,23 +70,31 @@ internal sealed class TimeZoneRing
 
             int start = block * _blockSize;
             int end = Math.Min(_points.Length, start + _blockSize);
-            Coordinate previous = _points[start == 0 ? _points.Length - 1 : start - 1];
-            for (int i = start; i < end; i++)
-            {
-                Coordinate current = _points[i];
-                if (IsPointOnSegment(previous, current, latitude, longitude))
-                    return true;
-
-                if (current.Latitude > latitude != previous.Latitude > latitude &&
-                    longitude < (previous.Longitude - current.Longitude) * (latitude - current.Latitude) /
-                    (previous.Latitude - current.Latitude) + current.Longitude)
-                    inside = !inside;
-
-                previous = current;
-            }
+            if (Scan(start, end, latitude, longitude, ref inside))
+                return true;
         }
 
         return inside;
+    }
+
+    // A boundary hit ends the search. Otherwise carry crossing parity into the next block.
+    private bool Scan(int start, int end, double latitude, double longitude, ref bool inside)
+    {
+        Coordinate previous = _points[start == 0 ? _points.Length - 1 : start - 1];
+        for (int i = start; i < end; i++)
+        {
+            Coordinate current = _points[i];
+            if (IsPointOnSegment(previous, current, latitude, longitude))
+                return true;
+
+            if (current.Latitude > latitude != previous.Latitude > latitude &&
+                longitude < (previous.Longitude - current.Longitude) * (latitude - current.Latitude) /
+                (previous.Latitude - current.Latitude) + current.Longitude)
+                inside = !inside;
+
+            previous = current;
+        }
+        return false;
     }
 
     private static bool IsPointOnSegment(Coordinate a, Coordinate b, double latitude, double longitude)

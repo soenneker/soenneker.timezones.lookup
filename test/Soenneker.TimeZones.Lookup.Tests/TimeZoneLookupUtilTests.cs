@@ -108,6 +108,25 @@ public sealed class TimeZoneLookupUtilTests : HostedUnitTest
         (await util.GetTimeZoneId(-90, -180, cancellationToken)).Should().BeNull();
     }
 
+    [Test]
+    public async ValueTask MultiPolygon_preserves_all_islands_and_skips_empty_features(CancellationToken cancellationToken)
+    {
+        const string geoJson = """
+            {"type":"FeatureCollection","features":[
+              {"properties":{"tzid":"Empty"},"geometry":{"type":"MultiPolygon","coordinates":[]}},
+              {"properties":{"tzid":"One"},"geometry":{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2]]]]}},
+              {"properties":{"tzid":"Two"},"geometry":{"type":"MultiPolygon","coordinates":[
+                [[[5,5],[7,5],[7,7],[5,7]]],[[[10,10],[12,10],[12,12],[10,12]]]]}}
+            ]}
+            """;
+        var util = new TimeZoneLookupUtil(_geoJsonLoader, _ => ValueTask.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(geoJson))));
+
+        (await util.GetTimeZoneId(1, 1, cancellationToken)).Should().Be("One");
+        (await util.GetTimeZoneId(6, 6, cancellationToken)).Should().Be("Two");
+        (await util.GetTimeZoneId(11, 11, cancellationToken)).Should().Be("Two");
+        (await util.GetTimeZoneId(9, 9, cancellationToken)).Should().BeNull();
+    }
+
     private static ValueTask<Stream> CreateGeoJsonStream(CancellationToken cancellationToken)
     {
         const string geoJson = """
