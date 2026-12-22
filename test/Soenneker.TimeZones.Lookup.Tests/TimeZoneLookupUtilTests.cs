@@ -22,6 +22,23 @@ public sealed class TimeZoneLookupUtilTests : HostedUnitTest
     }
 
     [Test]
+    public async ValueTask Grid_extremes_preserve_edge_tolerance_and_empty_cells(CancellationToken cancellationToken)
+    {
+        const string geoJson = """
+            {"type":"FeatureCollection","features":[
+              {"properties":{"tzid":"South"},"geometry":{"type":"Polygon","coordinates":[[[-180,-90],[-175,-90],[-175,-85],[-180,-85],[-180,-90]]]}},
+              {"properties":{"tzid":"North"},"geometry":{"type":"Polygon","coordinates":[[[175,85],[180,85],[180,90],[175,90],[175,85]]]}}
+            ]}
+            """;
+        var util = new TimeZoneLookupUtil(_geoJsonLoader, _ => ValueTask.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(geoJson))));
+        (await util.GetTimeZoneId(-90, -180, cancellationToken)).Should().Be("South");
+        (await util.GetTimeZoneId(-85, -175, cancellationToken)).Should().Be("South");
+        (await util.GetTimeZoneId(0, 0, cancellationToken)).Should().BeNull();
+        (await util.GetTimeZoneId(85, 175, cancellationToken)).Should().Be("North");
+        (await util.GetTimeZoneId(90, 180, cancellationToken)).Should().Be("North");
+    }
+
+    [Test]
     public async ValueTask Last_zone_id_wins_and_incomplete_bounds_use_geometry(CancellationToken cancellationToken)
     {
         const string geoJson = """

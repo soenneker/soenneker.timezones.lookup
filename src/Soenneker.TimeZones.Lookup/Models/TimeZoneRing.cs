@@ -84,6 +84,14 @@ internal sealed class TimeZoneRing
         for (int i = start; i < end; i++)
         {
             Coordinate current = _points[i];
+            // Outside both endpoints by more than the tolerance, neither a crossing nor a boundary hit is possible.
+            if ((latitude < previous.Latitude - Tolerance && latitude < current.Latitude - Tolerance) ||
+                (latitude > previous.Latitude + Tolerance && latitude > current.Latitude + Tolerance))
+            {
+                previous = current;
+                continue;
+            }
+
             if (IsPointOnSegment(previous, current, latitude, longitude))
                 return true;
 
