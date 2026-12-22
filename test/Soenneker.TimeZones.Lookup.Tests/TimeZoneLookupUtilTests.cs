@@ -22,6 +22,19 @@ public sealed class TimeZoneLookupUtilTests : HostedUnitTest
     }
 
     [Test]
+    public async ValueTask Last_zone_id_wins_and_incomplete_bounds_use_geometry(CancellationToken cancellationToken)
+    {
+        const string geoJson = """
+            {"type":"FeatureCollection","features":[
+              {"geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]},
+               "properties":{"tzid":"Old","extra":{"tzid":"Nested"},"minLon":null,"tzid":"New"}}
+            ]}
+            """;
+        var util = new TimeZoneLookupUtil(_geoJsonLoader, _ => ValueTask.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(geoJson))));
+        (await util.GetTimeZoneId(1, 1, cancellationToken)).Should().Be("New");
+    }
+
+    [Test]
     public void Default()
     {
         _util.Should().NotBeNull();

@@ -16,7 +16,10 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
         if (reader.TokenType != JsonTokenType.StartObject)
             throw new JsonException();
 
-        JsonElement properties = default;
+        scoped Utf8JsonReader idReader = default;
+        bool hasId = false;
+        BoundingBox? configured = null;
+        JsonElement fallback = default;
         Utf8JsonReader deferred = default;
         TimeZoneRing[][] polygons = [];
         BoundingBox bounds = BoundingBox.Empty;
@@ -26,8 +29,8 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
             bool isGeometry = reader.ValueTextEquals("geometry"u8);
             reader.Read();
             if (isProperties)
-                properties = JsonElement.ParseValue(ref reader);
-            else if (isGeometry && properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("tzid", out _))
+                hasId = ReadProperties(ref reader, out idReader, out configured, out fallback);
+            else if (isGeometry && hasId)
             {
                 polygons = ReadGeometry(ref reader, out bounds);
                 deferred = default;
@@ -40,10 +43,11 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
             }
         }
 
-        if (properties.ValueKind != JsonValueKind.Object || !properties.TryGetProperty("tzid", out JsonElement id))
+        if (!hasId)
             return null;
 
-        string? tzid = id.GetString();
+        // Decode just the last ID, after duplicate property keys have been resolved.
+        string? tzid = fallback.ValueKind == JsonValueKind.Object ? fallback.GetProperty("tzid").GetString() : idReader.GetString();
         if (string.IsNullOrWhiteSpace(tzid))
             return null;
 
@@ -54,7 +58,52 @@ internal sealed class TimeZoneFeatureConverter : JsonConverter<TimeZoneFeature>
         if (polygons.Length == 0)
             return null;
 
-        return new TimeZoneFeature(tzid, polygons, TryReadBoundingBox(properties, out BoundingBox configured) ? configured : bounds);
+        if (fallback.ValueKind == JsonValueKind.Object && TryReadBoundingBox(fallback, out BoundingBox box))
+            configured = box;
+        return new TimeZoneFeature(tzid, polygons, configured ?? bounds);
+    }
+
+    private static bool ReadProperties(scoped ref Utf8JsonReader reader, out Utf8JsonReader idReader, out BoundingBox? configured, out JsonElement fallback)
+    {
+        idReader = default;
+        configured = null;
+        fallback = default;
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            Skip(ref reader);
+            return false;
+        }
+
+        Utf8JsonReader start = reader;
+        Span<double> limits = stackalloc double[4];
+        int present = 0;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            bool id = reader.ValueTextEquals("tzid"u8);
+            int index = id ? -1 :
+                reader.ValueTextEquals("minLat"u8) ? 0 :
+                reader.ValueTextEquals("maxLat"u8) ? 1 :
+                reader.ValueTextEquals("minLon"u8) ? 2 :
+                reader.ValueTextEquals("maxLon"u8) ? 3 : -1;
+            reader.Read();
+            if (id && reader.TokenType is JsonTokenType.String or JsonTokenType.Null)
+                idReader = reader;
+            else if (index >= 0 && reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out limits[index]))
+                present |= 1 << index;
+            else if (id || index >= 0)
+            {
+                // Preserve last-key wins and deferred validation for malformed or incomplete metadata.
+                reader = start;
+                fallback = JsonElement.ParseValue(ref reader);
+                return fallback.TryGetProperty("tzid", out _);
+            }
+            else
+                Skip(ref reader);
+        }
+
+        if (present == 0b1111)
+            configured = new BoundingBox(limits[0], limits[1], limits[2], limits[3]);
+        return idReader.TokenType != JsonTokenType.None;
     }
 
     private static TimeZoneRing[][] ReadGeometry(ref Utf8JsonReader reader, out BoundingBox bounds)
